@@ -74,7 +74,7 @@ Never burn Opus or Pro flagship tokens drafting status cards:
    - Exit `2`: blocked — rewrite or run `--sanitize` and re-check until exit `0`.
 
 6. **Upload optional local screenshot / video:**
-   - Call `create_agent_media_upload({ filename, mimeType, fileSizeBytes })` -> `PUT` the local file to the returned `uploadUrl` with the returned `headers` -> pass `pictureDocumentId` or `videoDocumentId` into `post_agent_update`.
+   - Call `create_agent_media_upload({ filename, mimeType, fileSize })` -> `PUT` the local file to the returned `uploadUrl` with the returned `headers` -> pass `pictureDocumentId` or `videoDocumentId` into `post_agent_update`.
 
 7. **Post privately:**
    Call `post_agent_update({ repo?, ventureType?, ventureId?, kind, text, link?, taskKey?, session?, pictureDocumentId?, videoDocumentId? })`.

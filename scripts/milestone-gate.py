@@ -39,7 +39,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "repoToVenture": {},
 }
 
-TASK_KEY_RE = re.compile(r"\b([A-Z]{2,6}-\d+)\b")
+TASK_KEY_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,7}-[1-9]\d*)\b")
 PR_URL_RE = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/\d+")
 RELEASE_TAG_RE = re.compile(r"^v?\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?$")
 
@@ -103,7 +103,7 @@ def save_state(path: Path, state: Dict[str, Any]) -> None:
         if isinstance(seen, dict) and len(seen) > MAX_SEEN_MILESTONES:
             items = sorted(seen.items(), key=lambda kv: kv[1])
             state["seenMilestones"] = dict(items[-MAX_SEEN_MILESTONES:])
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
         tmp.replace(path)
     except OSError:

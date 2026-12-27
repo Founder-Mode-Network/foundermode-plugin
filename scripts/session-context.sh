@@ -13,11 +13,12 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
-TASK_KEY_RE = re.compile(r"\b([A-Z]{2,6}-\d+)\b")
+TASK_KEY_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,7}-[1-9]\d*)\b")
 PR_URL_RE = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/\d+")
 GITHUB_REMOTE_PATTERNS = [
     re.compile(r"^git@[^:]+:([^/]+/[^/]+?)(?:\.git)?$"),
@@ -239,7 +240,11 @@ def main() -> int:
 
     t3_thread_id = os.environ.get("T3CODE_THREAD_ID") or None
     t3_env_id = read_t3_environment_id()
-    t3_deep_link = f"t3code://threads/{t3_env_id}/{t3_thread_id}" if (t3_env_id and t3_thread_id) else None
+    t3_deep_link = (
+        f"t3code://threads/{urllib.parse.quote(t3_env_id, safe=':')}/{urllib.parse.quote(t3_thread_id, safe=':')}"
+        if (t3_env_id and t3_thread_id)
+        else None
+    )
 
     git_ctx = collect_git_context(cwd, args.check_gh, state)
     startup_mapping = lookup_startup_mapping(config, git_ctx["repo"])

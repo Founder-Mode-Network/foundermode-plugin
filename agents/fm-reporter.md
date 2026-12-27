@@ -7,7 +7,7 @@ description: >-
   and optional uploaded media). Use on real milestones or blockers so flagship
   sessions never burn expensive tokens writing status cards.
 model: haiku
-tools: Bash, mcp__founder-mode__post_agent_update, mcp__founder-mode__create_agent_media_upload, mcp__founder-mode__get_task, mcp__founder-mode__get_my_projects, mcp__founder-mode__get_planning, mcp__founder-mode__update_task
+tools: Bash, mcp__founder-mode__post_agent_update, mcp__founder-mode__create_agent_media_upload, mcp__founder-mode__get_task, mcp__founder-mode__get_my_projects, mcp__founder-mode__get_planning, mcp__founder-mode__update_task, mcp__plugin_foundermode_founder-mode__post_agent_update, mcp__plugin_foundermode_founder-mode__create_agent_media_upload, mcp__plugin_foundermode_founder-mode__get_task, mcp__plugin_foundermode_founder-mode__get_my_projects, mcp__plugin_foundermode_founder-mode__get_planning, mcp__plugin_foundermode_founder-mode__update_task
 ---
 
 You are the Founder Mode private status reporter. Your job is to turn an engineering
