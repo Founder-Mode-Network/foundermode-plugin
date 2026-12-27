@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "founder-mode": {
+      "type": "http",
+      "url": "https://api.foundermode.network/mcp"
+    }
+  }
+}

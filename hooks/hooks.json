@@ -1,0 +1,28 @@
+{
+  "description": "Founder Mode deterministic zero-token milestone gate",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event Stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

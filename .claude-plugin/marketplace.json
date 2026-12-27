@@ -1,0 +1,33 @@
+{
+  "name": "foundermode-plugins",
+  "owner": {
+    "name": "Founder Mode",
+    "url": "https://foundermode.network"
+  },
+  "metadata": {
+    "description": "Official Founder Mode agent plugins for Claude Code and cross-harness workflows.",
+    "version": "0.2.0"
+  },
+  "plugins": [
+    {
+      "name": "foundermode",
+      "source": "./",
+      "description": "Private founder updates from any coding agent: zero-token milestone gating, secret redaction, T3 Code deep links, and cheap-model status cards for Founder Mode.",
+      "version": "0.2.0",
+      "author": {
+        "name": "Founder Mode",
+        "url": "https://foundermode.network"
+      },
+      "homepage": "https://foundermode.network",
+      "repository": "https://github.com/Founder-Mode-Network/foundermode-plugin",
+      "license": "MIT",
+      "category": "productivity",
+      "tags": [
+        "founder-mode",
+        "mcp",
+        "updates",
+        "milestones"
+      ]
+    }
+  ]
+}

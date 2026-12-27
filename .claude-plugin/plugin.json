@@ -1,0 +1,25 @@
+{
+  "name": "foundermode",
+  "version": "0.2.0",
+  "description": "Private founder updates from any coding agent: zero-token milestone gating, secret redaction, T3 Code deep links, and cheap-model status cards for Founder Mode.",
+  "author": {
+    "name": "Founder Mode",
+    "url": "https://foundermode.network"
+  },
+  "homepage": "https://foundermode.network",
+  "repository": "https://github.com/Founder-Mode-Network/foundermode-plugin",
+  "license": "MIT",
+  "keywords": [
+    "founder-mode",
+    "mcp",
+    "agent-updates",
+    "t3-code",
+    "milestones"
+  ],
+  "mcpServers": {
+    "founder-mode": {
+      "type": "http",
+      "url": "https://api.foundermode.network/mcp"
+    }
+  }
+}

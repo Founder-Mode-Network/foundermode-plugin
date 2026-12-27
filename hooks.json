@@ -1,0 +1,23 @@
+{
+  "foundermode-milestone-gate": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/milestone-gate.py --harness antigravity --event PostToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/milestone-gate.py --harness antigravity --event Stop",
+        "timeout": 10
+      }
+    ]
+  }
+}
