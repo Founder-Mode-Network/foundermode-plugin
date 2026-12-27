@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event PostToolUse",
+            "command": "BIN=\"${CLAUDE_PLUGIN_ROOT}/bin/foundermode-gate\"; if [ -z \"${FOUNDERMODE_FORCE_PYTHON:-}\" ] && [ -x \"$BIN\" ]; then \"$BIN\" milestone --harness claude-code --event PostToolUse && exit 0; fi; exec python3 -S \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event PostToolUse",
             "timeout": 5
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event Stop",
+            "command": "BIN=\"${CLAUDE_PLUGIN_ROOT}/bin/foundermode-gate\"; if [ -z \"${FOUNDERMODE_FORCE_PYTHON:-}\" ] && [ -x \"$BIN\" ]; then \"$BIN\" milestone --harness claude-code --event Stop && exit 0; fi; exec python3 -S \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event Stop",
             "timeout": 10
           }
         ]

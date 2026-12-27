@@ -65,6 +65,11 @@ def check_manifests() -> Dict[str, Any]:
             plugins = parsed.get("plugins") or []
             versions[rel] = plugins[0].get("version") if plugins and isinstance(plugins[0], dict) else None
 
+    cargo_toml = PLUGIN_ROOT / "native" / "foundermode-gate" / "Cargo.toml"
+    if cargo_toml.is_file():
+        m = re.search(r'^version\s*=\s*"([^"]+)"', cargo_toml.read_text(encoding="utf-8"), re.M)
+        versions["native/foundermode-gate/Cargo.toml"] = m.group(1) if m else None
+
     unique_versions = {v for v in versions.values() if v}
     version_mismatch = len(unique_versions) > 1
     ok = not missing and not invalid and not version_mismatch
@@ -228,6 +233,23 @@ def check_hooks_and_harnesses() -> Dict[str, Any]:
         os.environ.get("FOUNDERMODE_T3_ENV_ID_FILE") or (home / ".t3" / "userdata" / "environment-id")
     ).expanduser()
 
+    native_bin = PLUGIN_ROOT / "bin" / "foundermode-gate"
+    native_version: Optional[str] = None
+    if native_bin.is_file() and os.access(native_bin, os.X_OK):
+        try:
+            proc = subprocess.run(
+                [str(native_bin), "--version"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=1.5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                native_version = proc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            native_version = None
+
     wired = {
         "antigravity": antigravity_link.exists(),
         "claudeCode": claude_local.exists() or (home / ".claude" / "plugins" / "installed_plugins.json").exists(),
@@ -235,6 +257,7 @@ def check_hooks_and_harnesses() -> Dict[str, Any]:
         "cursor": cursor_skill.exists(),
         "t3EnvironmentId": t3_env_file.is_file(),
         "t3ThreadActive": bool(os.environ.get("T3CODE_THREAD_ID")),
+        "nativeGate": native_version is not None,
     }
 
     scripts_ok = all(
@@ -243,8 +266,9 @@ def check_hooks_and_harnesses() -> Dict[str, Any]:
     )
     active_harnesses = [k for k in ("antigravity", "claudeCode", "codex", "cursor") if wired[k]]
     status = "pass" if scripts_ok else "fail"
+    gate_label = f"native ({native_version})" if native_version else "python3 -S fallback"
     detail = (
-        f"scripts ok; wired harnesses: {', '.join(active_harnesses) if active_harnesses else 'none yet (run scripts/install.sh)'}; "
+        f"scripts ok; gate: {gate_label}; wired harnesses: {', '.join(active_harnesses) if active_harnesses else 'none yet (run scripts/install.sh)'}; "
         f"T3 env-id: {'present' if wired['t3EnvironmentId'] else 'not found'}"
     )
     return {

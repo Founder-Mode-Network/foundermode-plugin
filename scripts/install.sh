@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Cross-harness installer / updater for Founder Mode Agent Plugin.
-# Supports Claude Code, Antigravity, Codex, and Cursor via clean symlinks.
+# Supports Claude Code, Antigravity, Codex, and Cursor via clean symlinks,
+# and optionally installs the prebuilt native `foundermode-gate` binary
+# (falling back transparently to zero-dep Python 3 stdlib scripts).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CONFIG_DIR="${HOME}/.foundermode"
 CONFIG_FILE="${FOUNDERMODE_CONFIG:-${CONFIG_DIR}/config.json}"
+GATE_BIN="${PLUGIN_ROOT}/bin/foundermode-gate"
+RELEASE_REPO="${FOUNDERMODE_RELEASE_REPO:-Founder-Mode-Network/foundermode-plugin}"
 
 INSTALL_CLAUDE=0
 INSTALL_ANTIGRAVITY=0
@@ -16,6 +20,8 @@ EXPLICIT_TARGET=0
 DRY_RUN=0
 UNINSTALL=0
 SKIP_DOCTOR=0
+NO_BINARY=0
+BUILD_NATIVE=0
 
 usage() {
   cat <<'EOF'
@@ -27,6 +33,8 @@ Options:
   --antigravity   Install/update for Antigravity
   --codex         Install/update for Codex
   --cursor        Install/update for Cursor
+  --no-binary     Skip downloading/installing the native foundermode-gate binary (use Python fallback)
+  --build-native  Build foundermode-gate from local Rust source if cargo is installed
   --dry-run       Show actions without modifying files
   --uninstall     Remove plugin symlinks created by this installer
   --skip-doctor   Skip running scripts/doctor.py after installation
@@ -46,6 +54,10 @@ while [[ $# -gt 0 ]]; do
       INSTALL_CODEX=1; EXPLICIT_TARGET=1 ;;
     --cursor)
       INSTALL_CURSOR=1; EXPLICIT_TARGET=1 ;;
+    --no-binary)
+      NO_BINARY=1 ;;
+    --build-native)
+      BUILD_NATIVE=1 ;;
     --dry-run)
       DRY_RUN=1 ;;
     --uninstall)
@@ -83,6 +95,150 @@ run_cmd() {
   fi
 }
 
+detect_platform() {
+  local os arch
+  os="$(uname -s)"
+  arch="$(uname -m)"
+  case "${os}:${arch}" in
+    Darwin:arm64) echo "darwin-arm64" ;;
+    Darwin:x86_64) echo "darwin-x86_64" ;;
+    Linux:x86_64) echo "linux-x86_64" ;;
+    Linux:aarch64|Linux:arm64) echo "linux-arm64" ;;
+    *) echo "" ;;
+  esac
+}
+
+sha256_file() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print tolower($1)}'
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print tolower($1)}'
+  else
+    return 1
+  fi
+}
+
+plugin_version() {
+  python3 -S -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "${PLUGIN_ROOT}/plugin.json" 2>/dev/null || echo "0.2.0"
+}
+
+install_native_gate() {
+  local platform ver asset base_url tmp_dir staged expected actual existing_ver
+  platform="$(detect_platform)"
+  if [[ -z "${platform}" ]]; then
+    echo "Native gate: unsupported host $(uname -sm); using zero-dep Python fallback."
+    return 0
+  fi
+
+  cleanup_broken_gate() {
+    if [[ -e "${GATE_BIN}" || -L "${GATE_BIN}" ]]; then
+      if ! "${GATE_BIN}" --version >/dev/null 2>&1; then
+        rm -f "${GATE_BIN}"
+      fi
+    fi
+  }
+
+  if [[ "${BUILD_NATIVE}" -eq 1 ]]; then
+    if ! command -v cargo >/dev/null 2>&1; then
+      cleanup_broken_gate
+      echo "WARN: --build-native requested but cargo not found; using zero-dep Python fallback." >&2
+      return 0
+    fi
+    if [[ "${DRY_RUN}" -eq 1 ]]; then
+      echo "[dry-run] cargo build --release --locked --manifest-path \"${PLUGIN_ROOT}/native/foundermode-gate/Cargo.toml\""
+      echo "[dry-run] atomic stage & install -> \"${GATE_BIN}\""
+      return 0
+    fi
+    if cargo build --release --locked --manifest-path "${PLUGIN_ROOT}/native/foundermode-gate/Cargo.toml"; then
+      mkdir -p "$(dirname "${GATE_BIN}")"
+      staged="$(mktemp "${GATE_BIN}.tmp.XXXXXX")"
+      cp "${PLUGIN_ROOT}/native/foundermode-gate/target/release/foundermode-gate" "${staged}"
+      chmod 0755 "${staged}"
+      if "${staged}" --version >/dev/null 2>&1; then
+        mv -f "${staged}" "${GATE_BIN}"
+        echo "Built native gate: ${GATE_BIN} ($("${GATE_BIN}" --version))"
+      else
+        rm -f "${staged}"
+        cleanup_broken_gate
+        echo "WARN: built native gate failed smoke check; using Python fallback." >&2
+      fi
+    else
+      cleanup_broken_gate
+      echo "WARN: cargo build --release --locked failed; using zero-dep Python fallback." >&2
+    fi
+    return 0
+  fi
+
+  ver="$(plugin_version)"
+  asset="foundermode-gate-${platform}"
+  base_url="https://github.com/${RELEASE_REPO}/releases/download/v${ver}"
+
+  if [[ "${DRY_RUN}" -eq 1 ]]; then
+    echo "[dry-run] download ${base_url}/${asset} + SHA256SUMS.txt -> ${GATE_BIN} (fail-open to Python fallback)"
+    return 0
+  fi
+
+  if [[ -x "${GATE_BIN}" ]]; then
+    existing_ver="$("${GATE_BIN}" --version 2>/dev/null || true)"
+    if [[ "${existing_ver}" == "foundermode-gate ${ver}" ]]; then
+      echo "Kept native gate: ${GATE_BIN} (v${ver})"
+      return 0
+    fi
+  fi
+
+  if ! command -v curl >/dev/null 2>&1; then
+    cleanup_broken_gate
+    echo "Native gate: curl not found; using zero-dep Python fallback."
+    return 0
+  fi
+
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/foundermode-gate.XXXXXX")"
+  staged=""
+  trap 'rm -rf "${tmp_dir}" ${staged:+"${staged}"}' RETURN
+
+  if ! curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 3 --max-time 15 \
+      "${base_url}/SHA256SUMS.txt" -o "${tmp_dir}/SHA256SUMS.txt" 2>/dev/null; then
+    cleanup_broken_gate
+    echo "Native gate: prebuilt release v${ver} not available offline/yet; using zero-dep Python fallback."
+    return 0
+  fi
+
+  expected="$(awk -v f="${asset}" '$2 == f || $2 == ("*" f) {print tolower($1); exit}' "${tmp_dir}/SHA256SUMS.txt")"
+  if [[ -z "${expected}" ]]; then
+    cleanup_broken_gate
+    echo "Native gate: no checksum entry for ${asset}; using zero-dep Python fallback."
+    return 0
+  fi
+
+  if ! curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 3 --max-time 30 \
+      "${base_url}/${asset}" -o "${tmp_dir}/${asset}" 2>/dev/null; then
+    cleanup_broken_gate
+    echo "Native gate: download failed; using zero-dep Python fallback."
+    return 0
+  fi
+
+  actual="$(sha256_file "${tmp_dir}/${asset}" || true)"
+  if [[ -z "${actual}" || "${actual}" != "${expected}" ]]; then
+    cleanup_broken_gate
+    echo "WARN: Native gate SHA-256 mismatch (expected ${expected}, got ${actual}); refusing binary and using Python fallback." >&2
+    return 0
+  fi
+
+  mkdir -p "$(dirname "${GATE_BIN}")"
+  staged="$(mktemp "${GATE_BIN}.tmp.XXXXXX")"
+  cp "${tmp_dir}/${asset}" "${staged}"
+  chmod 0755 "${staged}"
+  if ! "${staged}" --version >/dev/null 2>&1; then
+    cleanup_broken_gate
+    echo "WARN: Downloaded native gate failed smoke check; using Python fallback." >&2
+    return 0
+  fi
+
+  mv -f "${staged}" "${GATE_BIN}"
+  staged=""
+  echo "Installed native gate: ${GATE_BIN} ($("${GATE_BIN}" --version))"
+}
+
 link_path() {
   local src="$1"
   local dst="$2"
@@ -113,6 +269,10 @@ if [[ "${UNINSTALL}" -eq 0 ]]; then
     "${PLUGIN_ROOT}/scripts/redact-check.py" \
     "${PLUGIN_ROOT}/scripts/doctor.py" \
     "${PLUGIN_ROOT}/scripts/install.sh"
+
+  if [[ "${NO_BINARY}" -eq 0 ]]; then
+    install_native_gate
+  fi
 fi
 
 # 1. Antigravity native plugin

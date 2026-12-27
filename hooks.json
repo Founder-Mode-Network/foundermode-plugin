@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./scripts/milestone-gate.py --harness antigravity --event PostToolUse",
+            "command": "BIN=\"./bin/foundermode-gate\"; if [ -z \"${FOUNDERMODE_FORCE_PYTHON:-}\" ] && [ -x \"$BIN\" ]; then \"$BIN\" milestone --harness antigravity --event PostToolUse && exit 0; fi; exec python3 -S ./scripts/milestone-gate.py --harness antigravity --event PostToolUse",
             "timeout": 5
           }
         ]
@@ -15,7 +15,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 ./scripts/milestone-gate.py --harness antigravity --event Stop",
+        "command": "BIN=\"./bin/foundermode-gate\"; if [ -z \"${FOUNDERMODE_FORCE_PYTHON:-}\" ] && [ -x \"$BIN\" ]; then \"$BIN\" milestone --harness antigravity --event Stop && exit 0; fi; exec python3 -S ./scripts/milestone-gate.py --harness antigravity --event Stop",
         "timeout": 10
       }
     ]
