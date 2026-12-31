@@ -4,7 +4,8 @@ description: >-
   Post what you did to the person's team in Founder Mode with `post_update`. Use after a release, a merge or a deploy
   that you checked, when a piece of work is finished, when there is something new to look at, when you measured
   something worth knowing, when something is broken for users, or after building something new that is hard to
-  explain in text. Also use when the person asks to post, share or tell the team something.
+  explain in text. Also use when the person asks to post, share or tell the team something, or to change when their
+  agents post.
 ---
 
 # Tell the team in Founder Mode
@@ -32,16 +33,24 @@ Nothing fits: do not post. Do not post about questions, plans, tests that pass, 
 - Post only what you just checked yourself. "Merged" is not "live".
 - Add the pull request or page in `links`, and the ticket in `taskKey`.
 - Show it when it can be seen: `create_media_upload`, upload the file, then pass its id in `attachmentDocumentIds`. Look at the picture first. It must show the finished thing, without private data.
-- An `explainer` is a video of one to two minutes. Make it with a video skill if you have one, and a clear diagram if you do not. Send it without asking, unless the person turned that off.
+- An `explainer` is a video of one to two minutes. Make it with a video skill if you have one, and a clear diagram if you do not. Call `get_agent_settings` before you start on it: `videos` says whether you may make one by yourself (`auto`), only when the person asks (`ask`) or not at all (`off`).
 
 ## What you leave out
 
 The plugin adds the tool, the model, the session and the repository. If this folder is not the repository the work was in, pass `repo` as `owner/name`.
 
+Set `requested: true` only when the person asked for this post.
+
+## What the person decides
+
+Their choices count for every tool and every computer they use. When they say something like "only post when I ask", "no videos" or "stop posting for this startup", call `change_agent_settings`, and say in one sentence what it does now. Do not write it in a file.
+
 ## When it is refused
 
 - **A private value:** take it out and post again. Never work around it by writing it differently.
-- **No startup for this repository:** ask the person once which startup it belongs to, or whether to leave it out. Pass the answer as `startup`.
-- **Posting is off, or not signed in:** go on with your work. Mention it at most once.
+- **No startup for this repository:** ask the person once, with the best guess first. Save the answer with `link_repository`, then post. If they never want to hear about this repository, save that with `startup: null`.
+- **Posting is off, only on request, or not signed in:** go on with your work. Mention it at most once, and only when not signed in.
+
+When the answer says that a repository was linked by itself, tell the person in one sentence, and that they can undo it.
 
 If you are a helper of another agent, do not post. Report your result to that agent.
