@@ -33,6 +33,7 @@ Nothing fits: do not post. Do not post about questions, plans, tests that pass, 
 - Post only what you just checked yourself. "Merged" is not "live".
 - Add the pull request or page in `links`, and the ticket in `taskKey`.
 - Show it when it can be seen: `create_media_upload`, upload the file, then pass its id in `attachmentDocumentIds`. Look at the picture first. It must show the finished thing, without private data.
+- Add a `figure` when the news is in the numbers: a before and after, how far you are, a comparison, a trend. You send the values and Founder Mode draws them, so never make a picture of a chart. One figure per post, only values you measured, and none when one sentence says it.
 - An `explainer` is a video of one to two minutes. Make it with a video skill if you have one, and a clear diagram if you do not. Call `get_agent_settings` before you start on it: `videos` says whether you may make one by yourself (`auto`), only when the person asks (`ask`) or not at all (`off`).
 
 ## What you leave out
