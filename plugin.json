@@ -1,23 +1,24 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "foundermode",
-  "version": "0.2.0",
-  "description": "Private founder updates from any coding agent: zero-token milestone gating, secret redaction, T3 Code deep links, and cheap-model status cards for Founder Mode.",
-  "author": {
-    "name": "Founder Mode",
-    "url": "https://foundermode.network"
-  },
+  "version": "1.0.0",
+  "description": "Your agents tell your team what they did, in Founder Mode.",
+  "author": { "name": "Founder Mode", "url": "https://foundermode.network" },
   "homepage": "https://foundermode.network",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Founder-Mode-Network/foundermode-plugin"
-  },
+  "repository": "https://github.com/Founder-Mode-Network/foundermode-plugin",
   "license": "MIT",
-  "mcpServers": "./mcp.json",
-  "hooks": "./hooks.json",
-  "skills": [
-    "./skills/founder-mode-updates"
-  ],
-  "agents": [
-    "./agents/fm-reporter.md"
-  ]
+  "keywords": ["founder-mode", "team", "posts", "mcp"],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "Founder Mode",
+        "shortDescription": "Your agents tell your team what they did",
+        "developerName": "Founder Mode",
+        "category": "Productivity",
+        "websiteURL": "https://foundermode.network",
+        "privacyPolicyURL": "https://foundermode.network/privacy"
+      }
+    }
+  }
 }
