@@ -1,26 +1,24 @@
 {
-  "description": "Founder Mode deterministic zero-token milestone gate",
   "hooks": {
-    "PostToolUse": [
+    "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "mcp__.*[Ff]ounder[-_]?[Mm]ode.*__(post_update|create_venture_post|post_discussion_message|edit_discussion_message|repost_post)",
         "hooks": [
           {
             "type": "command",
-            "command": "BIN=\"${CLAUDE_PLUGIN_ROOT}/bin/foundermode-gate\"; if [ -z \"${FOUNDERMODE_FORCE_PYTHON:-}\" ] && [ -x \"$BIN\" ]; then \"$BIN\" milestone --harness claude-code --event PostToolUse && exit 0; fi; exec python3 -S \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event PostToolUse",
-            "timeout": 5
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/before_post.py\"",
+            "timeout": 10,
+            "onFailure": "block",
+            "statusMessage": "Checking the post for private values"
           }
         ]
       }
     ],
-    "Stop": [
+    "PostToolUse": [
       {
+        "matcher": "Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "BIN=\"${CLAUDE_PLUGIN_ROOT}/bin/foundermode-gate\"; if [ -z \"${FOUNDERMODE_FORCE_PYTHON:-}\" ] && [ -x \"$BIN\" ]; then \"$BIN\" milestone --harness claude-code --event Stop && exit 0; fi; exec python3 -S \"${CLAUDE_PLUGIN_ROOT}/scripts/milestone-gate.py\" --harness claude-code --event Stop",
-            "timeout": 10
-          }
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/after_release.py\"", "timeout": 5 }
         ]
       }
     ]

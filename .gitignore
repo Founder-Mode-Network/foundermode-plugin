@@ -1,9 +1,2 @@
-.DS_Store
 __pycache__/
-*.pyc
-.pytest_cache/
-*.egg-info/
-.venv/
-.tmp/
-bin/
-native/foundermode-gate/target/
+.DS_Store
