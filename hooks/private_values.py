@@ -1,42 +1,52 @@
 """Finds values that must never be in a post. Reports what kind it is, never the value itself."""
 
+import os
 import re
 from pathlib import Path
 
 KEYS = (
-    r"\b(?:sk|rk|pk)[-_](?:ant|live|test|proj)[-_][\w-]{16,}|\bsk-[\w-]{20,}",
+    r"\b[srp]k[-_](?:ant|live|test|proj)[-_][\w-]{16,}|\bsk-(?=[\w-]*\d)[\w-]{20,}",
     r"\b(?:gh[pousr]_|github_pat_)\w{20,}",
-    r"\bfmc_[\w-]{16,}",
+    r"\b(?:fmc_|whsec_)[\w-]{16,}",
     r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     r"\bxox[a-z]-[\w-]{10,}",
     r"\bAIza[\w-]{35}",
     r"\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}",
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-    r"\b[a-z][a-z0-9+]*://[^\s:/@]+:[^\s@]+@",
+    r"\bbearer\s+[\w.~+/-]{12,}",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY",
+    r"\b[a-z][a-z0-9+]*://[^\s:/@]*:[^\s/@]+@",
+    r"[?&](?:api_?key|key|token|access_token|secret|signature|password)=[\w%.-]{6,}",
+    r"hooks\.slack\.com/services/\w|discord(?:app)?\.com/api/webhooks/\d",
 )
 EVERYWHERE = {
     "a key or password": re.compile("|".join(KEYS), re.IGNORECASE),
-    "an email address": re.compile(r"\b[\w.+-]+@(?!users\.noreply\.|example\.)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", re.IGNORECASE),
-    "a phone number": re.compile(r"(?<![\w.#/-])\+\d[\d\s().-]{7,14}\d\b"),
+    "an email address": re.compile(
+        r"\b(?!git@)[\w.+-]+@(?!users\.noreply\.|example\.|\d)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", re.IGNORECASE),
+    "a phone number": re.compile(r"(?<![\w.#/+-])\+(?=(?:[ ().-]{0,2}\d){10,15}(?!\d))\d"),
     "a private network address": re.compile(
         r"\b(?:10\.\d{1,3}|127\.0|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b"
-        r"|\blocalhost:\d+|\b[\w-]+\.(?:internal|local|lan|ts\.net)\b"
-    ),
-    "a folder on this computer": re.compile(r"(?:/Users|/home)/\w+|[A-Z]:\\Users\\\w+"),
+        r"|\blocalhost[:/]|\b0\.0\.0\.0\b|\[::1\]|\b[\w-]+\.(?:internal|lan|ts\.net)\b|://[\w.-]+\.local\b", re.IGNORECASE),
+    "a folder on this computer": re.compile(rf"(?<![\w.])/Users/\w+|\b[A-Z]:\\Users\\\w+|{re.escape(str(Path.home()))}\b"),
 }
 IN_PUBLIC = {
     "a link to a test site": re.compile(
-        r"https?://(?:[\w-]+[.-])*(?:staging|stage|preview|canary|dev|test|qa|admin)[.-][\w.-]+"
-        r"|https?://[\w.-]+\.(?:ngrok(?:-free)?\.app|ngrok\.io|trycloudflare\.com)", re.IGNORECASE),
+        r"https?://(?:[a-z0-9]+[.-])*(?:staging|stage|preview|canary|qa)[.-]"
+        r"|\.(?:ngrok(?:-free)?\.app|ngrok\.io|trycloudflare\.com)\b", re.IGNORECASE),
 }
+SECRET_NAME = re.compile(r"KEY|SECRET|TOKEN|PASS|PWD|CREDENTIAL|WEBHOOK|DSN|SALT|AUTH", re.IGNORECASE)
+ENV_LINE = re.compile(
+    r"""^[ \t]*(?:export[ \t]+)?(\w+)[ \t]*=[ \t]*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(.*?))(?:[ \t]+#.*)?$""", re.MULTILINE)
+SKIPPED_FOLDERS = {"node_modules", "vendor", "venv", "dist", "build", "target", "Pods"}
+DEPTH = 3
 
 
-def find_private_values(post, folder, is_team_post):
+def find_private_values(post, folders, is_team_post):
     everything = "\n".join(texts(post))
-    public = post.get("publicText") or "" if is_team_post else everything
+    public = "\n".join(texts(post.get("publicText"))) if is_team_post else everything
     found = [kind for kind, pattern in EVERYWHERE.items() if pattern.search(everything)]
     found += [kind for kind, pattern in IN_PUBLIC.items() if pattern.search(public)]
-    return found + [f"the value of {name}" for name, value in env_values(folder) if value in everything]
+    names = {name for folder in folders for name, value in env_secrets(folder) if value in everything}
+    return found + [f"the value of {name}" for name in sorted(names)]
 
 
 def texts(value):
@@ -50,19 +60,21 @@ def texts(value):
             yield from texts(item)
 
 
-def env_values(folder):
-    """Secrets from the project's own .env files. A short or simple value such as `production` is no secret."""
-    files = (file for depth in ("", "*/", "*/*/") for file in Path(folder).glob(f"{depth}.env*"))
-    for file in files:
-        if not file.is_file() or file.name.endswith((".example", ".sample", ".template")):
+def env_secrets(folder):
+    for file in env_files(folder):
+        try:
+            content = file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
             continue
-        for line in file.read_text(encoding="utf-8", errors="ignore").splitlines():
-            name, separator, value = line.removeprefix("export ").partition("=")
-            value = value.strip().strip("\"'")
-            if separator and is_secret(value):
-                yield name.strip(), value
+        for name, *values in ENV_LINE.findall(content):
+            if SECRET_NAME.search(name) and "PUBLIC" not in name.upper():
+                yield from ((name, line) for line in "".join(values).splitlines() if len(line) >= 8)
 
 
-def is_secret(value):
-    is_plain_link = re.fullmatch(r"https?://[^@]*", value)
-    return len(value) >= 12 and not is_plain_link and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)
+def env_files(folder):
+    for path, folders, files in os.walk(folder):
+        depth = len(Path(path).relative_to(folder).parts)
+        folders[:] = [name for name in folders if depth < DEPTH and name not in SKIPPED_FOLDERS and not name.startswith(".")]
+        yield from (
+            Path(path) / name for name in files
+            if name.startswith(".env") and not name.endswith((".example", ".sample", ".template")))

@@ -34,10 +34,23 @@ def origin(call):
     return {key: value for key, value in parts.items() if value}
 
 
+def checkouts(cwd):
+    """The project's folder. In a git worktree also the main folder, which is where the .env files usually are."""
+    folder = git(cwd, "rev-parse", "--show-toplevel")
+    if not folder:
+        return [cwd]
+    main = Path(cwd, git(cwd, "rev-parse", "--git-common-dir")).resolve().parent
+    return [folder] if main == Path(folder).resolve() else [folder, str(main)]
+
+
 def repository(folder):
-    result = subprocess.run(["git", "-C", folder, "remote", "get-url", "origin"], capture_output=True, text=True, check=False)
-    match = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", result.stdout.strip())
+    remote = git(folder, "remote", "get-url", "origin")
+    match = re.search(r"github\.com[\w.-]*(?::\d+)?[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", remote)
     return match.group(1) if match else None
+
+
+def git(folder, *command):
+    return subprocess.run(["git", "-C", folder, *command], capture_output=True, text=True, check=False).stdout.strip()
 
 
 def read(path):

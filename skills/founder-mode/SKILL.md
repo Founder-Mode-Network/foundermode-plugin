@@ -16,18 +16,19 @@ A post is for the person's teammates. They were not in this conversation. They w
 | Category | When |
 |---|---|
 | `release` | People can use something new now. The first version the team can test counts too. |
-| `progress` | A piece of work is finished. All sessions of a day share one post, and each adds one line. |
 | `preview` | There is something to look at: a design, a screen, a logo, a clip. Never a rough draft. |
 | `explainer` | You built something new that is hard to follow in text, or there is a choice with real pros and cons. |
 | `finding` | You measured something worth knowing, good or bad. |
 | `incident` | Something is broken for users. When it is fixed, post again with the same `topic` and `fixed: true`. |
+| `progress` | A piece of work is finished, and none of the above fits. All sessions of a day share one post, and each adds one line. |
 
-Take the first one that fits. Nothing fits: do not post. Do not post about questions, plans, tests that pass, small fixes on the way, or waiting for the person.
+Nothing fits: do not post. Do not post about questions, plans, tests that pass, small fixes on the way, or waiting for the person.
 
 ## How to write it
 
 - `text`: one or two plain sentences, at most 280 characters. The result comes first. No file names, branch names or commit ids.
-- `publicText`: the same news for people outside the team, in the person's own voice. Leave out internal names, customers, test links and anything not live yet. Nothing goes public by itself: the person reads and changes it first.
+- `publicText`: the same news for people outside the team, in the person's own voice. Leave out internal names, customers, test links and anything not live yet. Nothing goes public by itself: the person reads and changes it first. Leave `publicText` out while an incident is not fixed.
+- `topic`: a few words for an `incident` or `explainer`, so there is one post about it. Use the same words the next time.
 - Post only what you just checked yourself. "Merged" is not "live".
 - Add the pull request or page in `links`, and the ticket in `taskKey`.
 - Show it when it can be seen: `create_media_upload`, upload the file, then pass its id in `attachmentDocumentIds`. Look at the picture first. It must show the finished thing, without private data.
@@ -40,7 +41,7 @@ The plugin adds the tool, the model, the session and the repository. If this fol
 ## When it is refused
 
 - **A private value:** take it out and post again. Never work around it by writing it differently.
-- **No startup for this repository:** ask the person once which startup it belongs to, or whether to leave it out.
+- **No startup for this repository:** ask the person once which startup it belongs to, or whether to leave it out. Pass the answer as `startup`.
 - **Posting is off, or not signed in:** go on with your work. Mention it at most once.
 
 If you are a helper of another agent, do not post. Report your result to that agent.
