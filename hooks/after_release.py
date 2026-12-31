@@ -9,8 +9,8 @@ from origin import is_helper
 RELEASE = re.compile(r"\bgh\s+(?:pr\s+merge|release\s+create)\b")
 
 call = json.load(sys.stdin)
-if not is_helper(call) and RELEASE.search(str(call["tool_input"].get("command"))):
+if not is_helper(call) and RELEASE.search(str((call.get("tool_input") or {}).get("command"))):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": (
         "Founder Mode: once this is confirmed to work, tell the team with `post_update`. "
-        "Use Release if people can use it now, otherwise add a line to today's Progress. "
+        "Use `release` if people can use it now, otherwise add a line to today's `progress`. "
         "Skip it if you already posted this.")}}))

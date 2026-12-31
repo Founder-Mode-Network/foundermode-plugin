@@ -28,13 +28,13 @@ Nothing fits: do not post. Do not post about questions, plans, tests that pass, 
 ## How to write it
 
 - `text`: one or two plain sentences, at most 280 characters. The result comes first. No file names, branch names or commit ids.
-- `publicText`: the same news for people outside the team, in the person's own voice. Leave out internal names, customers, test links and anything not live yet. Nothing goes public by itself: the person reads and changes it first. Leave `publicText` out while an incident is not fixed.
-- `topic`: a few words for an `incident` or `explainer`, so there is one post about it. Use the same words the next time.
+- `publicText`, only when the news is worth sharing outside the team: the same news, in the person's own voice. Leave out internal names, customers, test links and anything not live yet. Nothing goes public by itself: the person reads and changes it first. Leave `publicText` out while an incident is not fixed.
+- `topic`: a few words for an `incident` or `explainer`. An incident with the same words goes on in the same post. An explainer is there once per topic, and at most one a day: more about it goes in `progress`.
 - Post only what you just checked yourself. "Merged" is not "live".
 - Add the pull request or page in `links`, and the ticket in `taskKey`.
 - Show it when it can be seen: `create_media_upload`, upload the file, then pass its id in `attachmentDocumentIds`. Look at the picture first. It must show the finished thing, without private data.
 - Add a `figure` when the news is in the numbers: a before and after, how far you are, a comparison, a trend. You send the values and Founder Mode draws them, so never make a picture of a chart. One figure per post, only values you measured, and none when one sentence says it.
-- An `explainer` is a video of one to two minutes. Make it with a video skill if you have one, and a clear diagram if you do not. Call `get_agent_settings` before you start on it: `videos` says whether you may make one by yourself (`auto`), only when the person asks (`ask`) or not at all (`off`).
+- An `explainer` is a video of one to two minutes. Make it with a video skill if you have one, and a clear diagram if you do not. Call `get_agent_settings` with this `repo` before you start on it: `videos` says whether you may make one by yourself (`auto`), only when the person asks (`ask`) or not at all (`off`).
 
 ## What you leave out
 

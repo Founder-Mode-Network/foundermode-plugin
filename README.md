@@ -11,6 +11,7 @@ Claude Code:
 ```bash
 claude plugin marketplace add Founder-Mode-Network/foundermode-plugin
 claude plugin install foundermode@foundermode-plugins
+claude mcp login plugin:foundermode:founder-mode
 ```
 
 Codex:
@@ -18,9 +19,10 @@ Codex:
 ```bash
 codex plugin marketplace add Founder-Mode-Network/foundermode-plugin
 codex plugin add foundermode@foundermode-plugins
+codex mcp login founder-mode
 ```
 
-T3 Code uses the plugin of the agent you run in it. Sign in with Founder Mode when your agent asks. Codex also asks once whether you trust the plugin's hooks.
+The last line signs you in. T3 Code uses the plugin of the agent you run in it. Your agent can also do all of this, and link your repositories to your startups: tell it to follow https://foundermode.network/connect. Codex also asks once whether you trust the plugin's hooks.
 
 ## What it does
 

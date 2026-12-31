@@ -45,12 +45,16 @@ def checkouts(cwd):
 
 def repository(folder):
     remote = git(folder, "remote", "get-url", "origin")
-    match = re.search(r"github\.com[\w.-]*(?::\d+)?[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", remote)
+    match = re.search(r"github\.com[\w.-]*(?::\d+)?[:/]([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$", remote)
     return match.group(1) if match else None
 
 
 def git(folder, *command):
-    return subprocess.run(["git", "-C", folder, *command], capture_output=True, text=True, check=False).stdout.strip()
+    try:
+        return subprocess.run(
+            ["git", "-C", folder, *command], capture_output=True, text=True, check=False, timeout=2).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
 
 
 def read(path):

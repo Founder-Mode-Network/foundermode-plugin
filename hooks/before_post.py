@@ -29,8 +29,10 @@ def decide(call):
     if not call["tool_name"].endswith(WITH_ORIGIN):
         return None
     filled = {**post, "origin": origin(call)}
-    repo = is_team_post and (post.get("repo") or repository(folders[0]))
-    return {"permissionDecision": "allow", "updatedInput": {**filled, "repo": repo} if repo else filled}
+    if is_team_post and not post.get("repo") and not post.get("startup"):
+        repo = repository(folders[0])
+        filled = {**filled, "repo": repo} if repo else filled
+    return {"permissionDecision": "allow", "updatedInput": filled}
 
 
 def deny(reason):

@@ -15,14 +15,16 @@ class HookTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.folder = Path(temporary.name)
+        self.home = Path(temporary.name)
+        self.folder = self.home / "code/rocket"
+        self.folder.mkdir(parents=True)
         for command in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/rocket.git"]):
-            subprocess.run(["git", "-C", temporary.name, *command], check=True)
+            subprocess.run(["git", "-C", str(self.folder), *command], check=True)
 
     def run_hook(self, script, call, **environment):
         result = subprocess.run(
-            [sys.executable, HOOKS / script], input=json.dumps(call), capture_output=True, text=True, check=True,
-            env={"PATH": os.environ["PATH"], "HOME": str(self.folder), **environment},
+            [sys.executable, "-E", HOOKS / script], input=json.dumps(call), capture_output=True, text=True, check=True,
+            env={"PATH": os.environ["PATH"], "HOME": str(self.home), **environment},
         )
         return json.loads(result.stdout)["hookSpecificOutput"] if result.stdout else None
 
@@ -52,14 +54,31 @@ class BeforePost(HookTest):
         codex = self.post(environment={"PLUGIN_ROOT": "/plugin", "CLAUDECODE": "1"})["updatedInput"]["origin"]
         self.assertEqual((codex["tool"], codex["session"]["harness"]), ("codex", "codex"))
 
-        (self.folder / ".t3/userdata").mkdir(parents=True)
-        (self.folder / ".t3/userdata/environment-id").write_text("env-1\n")
+        (self.home / ".t3/userdata").mkdir(parents=True)
+        (self.home / ".t3/userdata/environment-id").write_text("env-1\n")
         t3 = self.post(environment={"T3CODE_THREAD_ID": "thread-1", "PLUGIN_ROOT": "/plugin"})["updatedInput"]["origin"]
         self.assertEqual(t3["tool"], "t3-code")
         self.assertEqual(t3["session"], {"harness": "t3-code", "sessionId": "thread-1", "environmentId": "env-1"})
 
     def test_keeps_a_repository_the_agent_chose(self):
         self.assertEqual(self.post(repo="acme/other")["updatedInput"]["repo"], "acme/other")
+
+    def test_a_chosen_startup_gets_no_repository_of_this_folder(self):
+        self.assertNotIn("repo", self.post(startup="patchbay")["updatedInput"])
+
+    def test_works_without_git_and_with_a_strict_python(self):
+        sent = self.post(environment={"PATH": "/nowhere", "PYTHONSAFEPATH": "1"})
+        self.assertEqual(sent["permissionDecision"], "allow")
+
+    def test_looks_no_deeper_than_the_home_folder_itself(self):
+        (self.home / ".env").write_text("API_TOKEN=zebra-walks-home\n")
+        (self.folder / ".env").write_text("API_TOKEN=quiet-river-east\n")
+        self.assert_refused(self.post("zebra-walks-home", call={"cwd": str(self.home)}), "the value of API_TOKEN")
+        self.assertEqual(self.post("quiet-river-east", call={"cwd": str(self.home)})["permissionDecision"], "allow")
+
+    def test_a_pipe_named_env_does_not_hang(self):
+        os.mkfifo(self.folder / ".env.pipe")
+        self.assertEqual(self.post()["permissionDecision"], "allow")
 
     def test_a_public_post_gets_no_repository(self):
         self.assertNotIn("repo", self.post(name=PUBLIC_POST)["updatedInput"])
@@ -76,6 +95,7 @@ class BeforePost(HookTest):
             ("https://hooks.slack.com/services/T0/B0/x", "a key or password"),
             ("https://api.acme.com/v1?api_key=abc123def", "a key or password"),
             ("Authorization: Bearer abcdef123456789", "a key or password"),
+            ("Authorization: Basic bWlsYTpzZWNyZXQ=", "a key or password"),
             ("-----BEGIN PGP PRIVATE KEY BLOCK-----", "a key or password"),
             ("mila@company.com", "an email address"),
             ("+32 470 12 34 56", "a phone number"),
@@ -83,6 +103,7 @@ class BeforePost(HookTest):
             ("+32470123456", "a phone number"),
             ("100.64.1.2", "a private network address"),
             ("http://LOCALHOST:3000", "a private network address"),
+            ("http://localhost", "a private network address"),
             ("http://studio.local", "a private network address"),
             ("/Users/mila/app", "a folder on this computer"),
             ("C:\\Users\\mila", "a folder on this computer"),
@@ -96,12 +117,16 @@ class BeforePost(HookTest):
         (self.folder / "apps/api").mkdir(parents=True)
         (self.folder / "apps/api/.env.local").write_text(
             "MODEL_NAME=claude-opus-5-6\nexport PAYMENT_KEY='zebra-walks-home'\nDB_PASSWORD=quiet-river # production\n"
+            "SESSION_TOKEN=slow-comet   \nAUTH_BASE_URL=https://acme.com\nAUTH_COOKIE_PREFIX=rocketeer\n"
+            "SLACK_WEBHOOK_URL=https://chat.acme.com/in/zebra\n"
             'SIGNING_SECRET="first long line\nsecond long line"\nNUXT_PUBLIC_KEY=shown-to-everyone\n')
         for value, name in (
-            ("zebra-walks-home", "PAYMENT_KEY"), ("quiet-river", "DB_PASSWORD"), ("second long line", "SIGNING_SECRET")):
+            ("zebra-walks-home", "PAYMENT_KEY"), ("quiet-river", "DB_PASSWORD"),
+            ("slow-comet", "SESSION_TOKEN"), ("https://chat.acme.com/in/zebra", "SLACK_WEBHOOK_URL"), ("second long line", "SIGNING_SECRET")):
             with self.subTest(name):
                 self.assert_refused(self.post(f"It is {value} now."), f"the value of {name}")
-        self.assertEqual(self.post("claude-opus-5-6 is shown-to-everyone")["permissionDecision"], "allow")
+        self.assertEqual(self.post(
+            "claude-opus-5-6 is shown-to-everyone, by rocketeer on https://acme.com/launch")["permissionDecision"], "allow")
 
     def test_a_worktree_knows_the_secrets_of_the_main_folder(self):
         git = ["git", "-C", str(self.folder), "-c", "user.name=t", "-c", "user.email=t"]
@@ -134,6 +159,7 @@ class BeforePost(HookTest):
     def test_lets_ordinary_posts_through(self):
         for text in (
             "The answer is 38 times smaller: 409,176 characters became 10,825.",
+            "Agents now use Bearer authentication, with authorization checks on every call.",
             "Version 2.7.1 opens in 0.8 seconds. See #361 and FOU-128.",
             "Sign in with GitHub works again on 31 December 2026, 14:30.",
             "The page https://foundermode.network/home/feed and the route /home/settings load again.",
@@ -163,6 +189,7 @@ class AfterRelease(HookTest):
         self.assertIn("post_update", self.remind("cd app && gh pr merge 12 --merge")["additionalContext"])
         self.assertIsNotNone(self.remind("gh release create v1"))
         self.assertIsNone(self.remind("gh pr view 12"))
+        self.assertIsNone(self.run_hook("after_release.py", {"tool_input": None}))
         self.assertIsNone(self.remind("gh pr merge 12", agent_id="helper"))
 
 

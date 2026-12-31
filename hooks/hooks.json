@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/before_post.py\"",
+            "command": "python3 -E \"${CLAUDE_PLUGIN_ROOT}/hooks/before_post.py\"",
             "timeout": 10,
             "onFailure": "block",
             "statusMessage": "Checking the post for private values"
@@ -18,7 +18,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/after_release.py\"", "timeout": 5 }
+          { "type": "command", "command": "python3 -E \"${CLAUDE_PLUGIN_ROOT}/hooks/after_release.py\"", "timeout": 5 }
         ]
       }
     ]
