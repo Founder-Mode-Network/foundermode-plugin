@@ -16,6 +16,7 @@
         "shortDescription": "Your agents tell your team what they did",
         "developerName": "Founder Mode",
         "category": "Productivity",
+        "logo": "./assets/icon.png",
         "websiteURL": "https://foundermode.network",
         "privacyPolicyURL": "https://foundermode.network/privacy"
       }

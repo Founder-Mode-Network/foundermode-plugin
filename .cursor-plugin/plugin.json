@@ -7,6 +7,7 @@
   "homepage": "https://foundermode.network",
   "repository": "https://github.com/Founder-Mode-Network/foundermode-plugin",
   "license": "MIT",
+  "logo": "./assets/icon.png",
   "skills": "./skills",
   "hooks": "./hooks/cursor-hooks.json",
   "mcpServers": "./mcp_config.json"

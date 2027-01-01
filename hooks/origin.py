@@ -18,6 +18,8 @@ def host_argument():
 
 
 def protocol(call):
+    if not isinstance(call, dict):
+        call = {}
     if "toolCall" in call:
         return "antigravity"
     if (call.get("hook_event_name") in ("preToolUse", "beforeMCPExecution", "postToolUse")
@@ -29,9 +31,13 @@ def protocol(call):
     return "claude" if os.getenv("CLAUDE_PLUGIN_ROOT") or os.getenv("CLAUDECODE") else "other"
 
 
+def t3_thread():
+    return os.getenv("T3CODE_THREAD_ID", "").strip()
+
+
 def session(call, tool):
     if tool == "t3-code":
-        thread = os.environ["T3CODE_THREAD_ID"]
+        thread = t3_thread()
         environment = read(Path.home() / ".t3/userdata/environment-id")
         if all(value and len(value) <= 512 and T3_ID.fullmatch(value) for value in (thread, environment)):
             return {"harness": tool, "sessionId": thread, "environmentId": environment}
@@ -51,7 +57,7 @@ def is_helper(call):
     conversation, root = call.get("conversationId"), call.get("rootConversationId")
     return (any(call.get(key) for key in ("agent_id", "parent_tool_call_id", "subagent_id", "is_subagent"))
             or bool(conversation and root and conversation != root)
-            or os.getenv("T3CODE_THREAD_ID", "").startswith("thread:delegated-task:"))
+            or t3_thread().startswith("thread:delegated-task:"))
 
 
 def bounded(value, limit):
@@ -67,8 +73,9 @@ def model(call):
 
 
 def origin(call, host):
-    tool = "t3-code" if os.getenv("T3CODE_THREAD_ID") else HOSTS.get(host, "other")
-    call_id = call.get("tool_use_id") or (call.get("toolCall") or {}).get("id")
+    tool = "t3-code" if t3_thread() else HOSTS.get(host, "other")
+    tool_call = call.get("toolCall")
+    call_id = call.get("tool_use_id") or (tool_call.get("id") if isinstance(tool_call, dict) else None)
     parts = {"tool": tool, "model": model(call), "session": session(call, tool), "callId": bounded(call_id, 512)}
     return {key: value for key, value in parts.items() if value}
 
@@ -76,11 +83,11 @@ def origin(call, host):
 def workspace(call, host):
     # A plugin may run from its installation directory, even with no workspace open.
     cwd = call.get("cwd")
-    if not cwd and host == "cursor":
-        roots = call.get("workspace_roots")
-        if isinstance(roots, list) and roots:
+    if not cwd and host in ("cursor", "antigravity"):
+        roots = call.get("workspace_roots" if host == "cursor" else "workspacePaths")
+        if isinstance(roots, list):
             cwd = roots[0] if len(roots) == 1 else None
-        else:
+        elif host == "cursor":
             cwd = os.getenv("CURSOR_PROJECT_DIR")
     if not isinstance(cwd, str) or not Path(cwd).is_absolute():
         return []

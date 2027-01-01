@@ -39,11 +39,11 @@ class HookTest(unittest.TestCase):
         raw = self.run_hook_raw(script, call, **environment)
         return raw["hookSpecificOutput"] if raw else None
 
-    def post(self, text="The new site is live.", name=POST_UPDATE, call=None, environment=None, **fields):
+    def post(self, text="The new site is live.", name=POST_UPDATE, call=None, environment=None, *, host=None, **fields):
         return self.run_hook("before_post.py", {
             "tool_name": name, "tool_input": {"text": text, **fields}, "cwd": str(self.folder),
             "session_id": SESSION, "tool_use_id": "call-1", "model": "claude-opus-5-6", **(call or {}),
-        }, **{"CLAUDECODE": "1", **(environment or {})})
+        }, host=host, **{"CLAUDECODE": "1", **(environment or {})})
 
     def antigravity_post(
         self, text="The new site is live.", tool_name="post_update", server_name="founder-mode",
@@ -77,6 +77,18 @@ class HookTest(unittest.TestCase):
 
 
 class BeforePost(HookTest):
+    def test_non_object_input_fails_closed_in_each_protocol(self):
+        for payload in (None, []):
+            for host in (None, "claude", "codex", "antigravity", "cursor"):
+                with self.subTest(payload=payload, host=host):
+                    result = self.run_hook_raw("before_post.py", payload, host=host)
+                    if host == "antigravity":
+                        self.assertEqual(result["decision"], "deny")
+                    elif host == "cursor":
+                        self.assertEqual(result["permission"], "deny")
+                    else:
+                        self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_fills_in_where_the_post_comes_from(self):
         sent = self.post(category="release")["updatedInput"]
         self.assertEqual(sent, {
@@ -93,9 +105,18 @@ class BeforePost(HookTest):
 
         (self.home / ".t3/userdata").mkdir(parents=True)
         (self.home / ".t3/userdata/environment-id").write_text("env-1\n")
-        t3 = self.post(environment={"T3CODE_THREAD_ID": "thread-1", "PLUGIN_ROOT": "/plugin"})["updatedInput"]["origin"]
+        t3 = self.post(environment={"T3CODE_THREAD_ID": " thread-1 ", "PLUGIN_ROOT": "/plugin"})["updatedInput"]["origin"]
         self.assertEqual(t3["tool"], "t3-code")
         self.assertEqual(t3["session"], {"harness": "t3-code", "sessionId": "thread-1", "environmentId": "env-1"})
+        blank = self.post(host="codex", environment={"T3CODE_THREAD_ID": "  "},
+                          call={"toolCall": "bad", "tool_use_id": None})["updatedInput"]["origin"]
+        self.assertEqual(blank["tool"], "codex")
+        self.assertNotIn("callId", blank)
+
+    def test_antigravity_workspace_paths_require_a_single_root_without_cwd(self):
+        for paths in ([], [str(self.folder)], [str(self.folder), str(self.home)]):
+            result = self.antigravity_post(call={"cwd": None, "workspacePaths": paths})
+            self.assertEqual(result["overwrite"]["Arguments"].get("repo"), "acme/rocket" if len(paths) == 1 else None)
 
     def test_antigravity_lazy_and_eager_posts(self):
         wrapped = self.antigravity_post(category="release", environment={"PLUGIN_ROOT": "/plugin"})
@@ -178,7 +199,7 @@ class BeforePost(HookTest):
     def test_refuses_helpers(self):
         self.assert_refused(self.post(call={"agent_id": "helper"}), "Only the agent the person talks to")
         self.assert_refused(
-            self.post(environment={"T3CODE_THREAD_ID": "thread:delegated-task:1"}), "Only the agent the person talks to")
+            self.post(environment={"T3CODE_THREAD_ID": " thread:delegated-task:1 "}), "Only the agent the person talks to")
 
     def test_refuses_private_values_and_never_repeats_them(self):
         for value, kind in (
@@ -270,7 +291,7 @@ class BeforePost(HookTest):
         for host in ("claude", "codex"):
             for invalid in ("5f0c", "session_" + SESSION, SESSION.replace("-", ""), None, 17):
                 with self.subTest(host=host, session=invalid):
-                    sent = self.post(environment={"host": host}, call={
+                    sent = self.post(host=host, call={
                         "session_id": invalid, "model": " Unknown ", "tool_use_id": "x" * 513,
                     })["updatedInput"]
                     self.assertEqual(sent["origin"], {"tool": "codex" if host == "codex" else "claude-code"})
@@ -288,7 +309,7 @@ class BeforePost(HookTest):
 
     def test_t3_keeps_provider_decisions_and_suppresses_bad_sessions(self):
         for host in ("claude", "codex"):
-            answer = self.post(environment={"host": host, "T3CODE_THREAD_ID": "thread-7"})
+            answer = self.post(host=host, environment={"T3CODE_THREAD_ID": "thread-7"})
             self.assertEqual(answer.get("permissionDecision"), "allow" if host == "codex" else None)
             self.assertEqual(answer["updatedInput"]["origin"], {
                 "tool": "t3-code", "model": "claude-opus-5-6", "callId": "call-1",
@@ -341,6 +362,23 @@ class Cursor(HookTest):
             self.assertEqual(denied["user_message"], denied["agent_message"])
             self.assertNotIn("quiet-river-east", json.dumps(denied))
         self.assertEqual(self.before(tool_name="read_post", tool_input="broken"), {"permission": "allow"})
+
+    def test_wrong_input_format_for_event_fails_closed(self):
+        self.assertEqual(self.before(tool_input={"text": "Ready"})["permission"], "deny")
+        self.assertEqual(self.pre(tool_input='{"text":"Ready"}')["permission"], "deny")
+
+    def test_custom_server_names_cannot_bypass_endpoint_checks(self):
+        for url in ("https://API.FOUNDERMODE.NETWORK/mcp", "https://api.foundermode.network:443/mcp/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.before(mcp_server_name="custom", url=url, is_subagent=True)["permission"], "deny")
+                result = self.pre(mcp_server_name="custom", mcp_server_url=url, tool_input={"text": "127.0.0.1"})
+                self.assertEqual(result["permission"], "deny")
+                qualified = self.pre(tool_name="MCP:mcp__custom__post_update", mcp_server_url=url, is_subagent=True)
+                self.assertEqual(qualified["permission"], "deny")
+                self.assertIn("updated_input", self.pre(mcp_server_url=url))
+        for url in ("http://api.foundermode.network/mcp", "https://api.foundermode.network:444/mcp",
+                    "https://api.foundermode.network/mcp-other", "https://api.foundermode.network.example/mcp"):
+            self.assertEqual(self.pre(mcp_server_url=url, is_subagent=True), {"permission": "allow"})
 
     def test_unrelated_and_ambiguous_mcp_calls(self):
         for server in ("gmail", "my-founder-mode", "founder-mode-dev"):
@@ -398,6 +436,9 @@ class Cursor(HookTest):
                                    CURSOR_PROJECT_DIR=str(self.folder), host="cursor")
         self.assertEqual(answer["updated_input"]["origin"], {"tool": "t3-code", "model": "provider-model"})
         self.assertEqual(answer["updated_input"]["repo"], "acme/rocket")
+        answer = self.run_hook_raw("before_post.py", dict(call, workspace_roots=[]),
+                                   CURSOR_PROJECT_DIR=str(self.folder), host="cursor")
+        self.assertNotIn("repo", answer["updated_input"])
 
     def test_shell_requires_confirmed_success(self):
         def remind(command="gh pr merge 37 --squash", output='{"exitCode":0,"output":""}', **extra):
@@ -407,7 +448,8 @@ class Cursor(HookTest):
 
         self.assertIn("post_update", remind()["additional_context"])
         self.assertIn("post_update", remind("gh release create v1", {"exit_code": 0})["additional_context"])
-        for output in (None, "unconfirmed", "{}", '{"exitCode":1}', {"error": "failed", "exitCode": 0}):
+        for output in (None, "unconfirmed", "{}", '{"exitCode":1}', {"error": "failed", "exitCode": 0},
+                       {"exitCode": False}, {"exit_code": False}, {"exitCode": 0, "status": "FAILED"}):
             self.assertIsNone(remind(output=output))
         for command in ("gh pr merge 37 --auto", "gh pr view 37", "echo gh release create v1", "gh release create --help"):
             self.assertIsNone(remind(command))
@@ -455,8 +497,13 @@ class Registration(unittest.TestCase):
         hooks = config["hooks"]
         for event in ("beforeMCPExecution", "preToolUse"):
             self.assertTrue(hooks[event][0]["failClosed"])
-        self.assertRegex("MCP:post_update", hooks["preToolUse"][0]["matcher"])
-        self.assertNotRegex("Shell", hooks["preToolUse"][0]["matcher"])
+        self.assertNotIn("matcher", hooks["beforeMCPExecution"][0])
+        matcher = hooks["preToolUse"][0]["matcher"]
+        for action in ("post_update", "create_venture_post", "post_discussion_message", "edit_discussion_message", "repost_post"):
+            for prefix in ("MCP:", "MCP:mcp__founder-mode__", "MCP:mcp_founder-mode_"):
+                self.assertRegex(prefix + action, matcher)
+        for name in ("Shell", "MCP:read_post", "MCP:mcp__other__search", "MCP:post_update_draft"):
+            self.assertNotRegex(name, matcher)
         for name in ("Shell", "MCP:pull_request_merge", "MCP:tool_call"):
             self.assertRegex(name, hooks["postToolUse"][0]["matcher"])
 
@@ -467,7 +514,14 @@ class Registration(unittest.TestCase):
         pre = agent["PreToolUse"][0]["hooks"][0]["command"]
         post = agent["PostToolUse"][0]["hooks"][0]["command"]
         payload = {"tool_name": POST_UPDATE, "tool_input": {"text": "Ready"}}
-        release = {"tool_name": "Shell", "tool_input": {"command": "gh release create v1"}, "tool_output": '{"exitCode":0}'}
+        command = "gh release create v1"
+        releases = {
+            "claude": {"tool_name": "Bash", "tool_input": {"command": command},
+                       "tool_response": {"stdout": "", "stderr": "", "interrupted": False}},
+            "codex": {"tool_name": "exec_command", "tool_input": {"cmd": command},
+                      "tool_response": "Process exited with code 0"},
+            "cursor": {"tool_name": "Shell", "tool_input": {"command": command}, "tool_output": '{"exitCode":0}'},
+        }
 
         def run(command, data, **env):
             result = subprocess.run(
@@ -488,7 +542,7 @@ class Registration(unittest.TestCase):
                 denied = run(pre, "{", **env)["hookSpecificOutput"]
                 self.assertEqual(denied["permissionDecision"], "deny")
                 self.assertEqual(denied["hookEventName"], "PreToolUse")
-                self.assertIn("additionalContext", run(post, json.dumps(release), **env)["hookSpecificOutput"])
+                self.assertIn("additionalContext", run(post, json.dumps(releases[host]), **env)["hookSpecificOutput"])
 
         command = agy["PreToolUse"][0]["hooks"][0]["command"]
         allowed = run(command, json.dumps({"toolCall": {"name": "mcp_founder-mode_post_update", "args": {}}}))
@@ -506,13 +560,39 @@ class Registration(unittest.TestCase):
             denied = run(command, "{", CURSOR_PLUGIN_ROOT=str(ROOT))
             self.assertEqual(set(denied), {"permission", "user_message", "agent_message"})
             self.assertEqual(denied["permission"], "deny")
-        answer = run(cursor["postToolUse"][0]["command"], json.dumps(release), CURSOR_PLUGIN_ROOT=str(ROOT))
+        answer = run(cursor["postToolUse"][0]["command"], json.dumps(releases["cursor"]), CURSOR_PLUGIN_ROOT=str(ROOT))
         self.assertEqual(set(answer), {"additional_context"})
 
 
 class AfterRelease(HookTest):
     def remind(self, command, **call):
         return self.run_hook("after_release.py", {"tool_input": {"command": command}, **call})
+
+    def test_non_object_input_is_ignored(self):
+        for payload in (None, []):
+            for host in (None, "claude", "codex", "antigravity", "cursor"):
+                with self.subTest(payload=payload, host=host):
+                    self.assertIsNone(self.run_hook_raw("after_release.py", payload, host=host))
+
+    def test_direct_merges_from_other_servers_but_only_t3_wrappers(self):
+        direct = {"tool_name": "mcp__github__pull_request_merge", "tool_input": {}, "tool_response": {"merged": True}}
+        self.assertIn("post_update", self.run_hook("after_release.py", direct)["additionalContext"])
+        wrapper = {"name": "pull_request_merge", "arguments": {}}
+        for name in ("mcp__github__tool_call", "tool_call"):
+            self.assertIsNone(self.run_hook("after_release.py", dict(direct, tool_name=name, tool_input=wrapper)))
+        for name in ("MCP:tool_call", "MCP:mcp__github__pull_request_merge"):
+            result = self.run_hook_raw("after_release.py", {
+                "tool_name": name, "tool_input": wrapper if name == "MCP:tool_call" else {}, "tool_output": {"merged": True},
+            }, host="cursor")
+            self.assertIn("post_update", result["additional_context"])
+
+    def test_failed_or_unconfirmed_release_results(self):
+        for status in ("ERROR", "Failed", "QUEUED", "PENDING", "CANCELLED", "Canceled"):
+            with self.subTest(status=status):
+                self.assertIsNone(self.remind("gh pr merge 12", tool_response={"status": status}))
+        for response in ("Process exited with code -9", "Exit code: -15", {"exitCode": False}, {"exit_code": False}):
+            with self.subTest(response=response):
+                self.assertIsNone(self.remind("gh release create v1", tool_response=response))
 
     def test_reminds_after_a_merge_or_release_only(self):
         self.assertIn("post_update", self.remind("cd app && gh pr merge 12 --merge")["additionalContext"])
@@ -587,6 +667,10 @@ class Manifests(unittest.TestCase):
         self.assertEqual(cursor["skills"], "./skills")
         self.assertEqual(cursor["hooks"], "./hooks/cursor-hooks.json")
         self.assertEqual(cursor["mcpServers"], "./mcp_config.json")
+        for manifest in (antigravity, cursor, agent_manifest["extensions"]["com.openai"]["interface"]):
+            logo = ROOT / manifest["logo"]
+            self.assertEqual(logo, ROOT / "assets/icon.png")
+            self.assertTrue(logo.is_file())
         for path in ("hooks.json", "mcp_config.json", "skills/founder-mode/SKILL.md"):
             self.assertTrue((ROOT / path).is_file())
         self.assertTrue(set(agent_manifest).issubset(AGENT_PLUGIN_KEYS))

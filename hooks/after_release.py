@@ -8,7 +8,8 @@ from origin import host_argument, is_helper, protocol
 
 RELEASE = re.compile(r"^\s*(?:cd\s+[^;&|\n]+&&\s*)?gh\s+(?:pr\s+merge|release\s+create)\b")
 SKIP = re.compile(r"(?:^|\s)--(?:auto|disable-auto|help|draft)(?:\s|=|$)")
-MERGE = re.compile(r"(?:mcp__?t3[-_]code__?)?(pull_request_merge|tool_call)")
+MERGE = re.compile(r"(?:mcp__?.+?__?)?pull_request_merge")
+T3_CALL = re.compile(r"mcp__?t3[-_]code__?tool_call")
 REMINDER = (
     "Founder Mode: once this is confirmed to work, tell the team with `post_update`. "
     "Use `release` if people can use it now, otherwise add a line to today's `progress`. "
@@ -34,11 +35,14 @@ def results(value):
 
 
 def failed(result):
+    for key in ("exitCode", "exit_code"):
+        code = result.get(key, 0)
+        if isinstance(code, bool) or code not in (0, "0"):
+            return True
     return (any(result.get(key) for key in ("error", "isError", "is_error", "rejected", "permissionDenied",
                                              "interrupted", "queued", "autoMergeEnabled"))
             or result.get("success") is False
-            or any(result.get(key, 0) not in (0, "0") for key in ("exitCode", "exit_code"))
-            or result.get("status") in ("error", "failed", "queued", "pending"))
+            or str(result.get("status")).lower() in ("error", "failed", "queued", "pending", "cancelled", "canceled"))
 
 
 def should_remind(call, host):
@@ -54,9 +58,9 @@ def should_remind(call, host):
         return False
 
     name = str(call.get("tool_name") or "").removeprefix("MCP:").strip()
-    merge = MERGE.fullmatch(name)
-    if merge:
-        if merge[1] == "tool_call":
+    wrapped = T3_CALL.fullmatch(name) or call.get("tool_name") == "MCP:tool_call"
+    if wrapped or MERGE.fullmatch(name):
+        if wrapped:
             if args.get("name") != "pull_request_merge":
                 return False
             args = args.get("arguments", {})
@@ -73,7 +77,7 @@ def should_remind(call, host):
     command = str(args.get("command") or args.get("cmd") or "")
     if not RELEASE.match(command) or SKIP.search(command):
         return False
-    if isinstance(response, str) and re.search(r"(?:exited with code|exit code:)\s*[1-9]", response, re.I):
+    if isinstance(response, str) and re.search(r"(?:exited with code|exit code:)\s*-?[1-9]", response, re.I):
         return False
     return not cursor or any("exitCode" in item or "exit_code" in item or item.get("success") is True
                              for item in records)

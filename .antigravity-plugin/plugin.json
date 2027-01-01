@@ -5,5 +5,6 @@
   "author": { "name": "Founder Mode", "url": "https://foundermode.network" },
   "homepage": "https://foundermode.network",
   "repository": "https://github.com/Founder-Mode-Network/foundermode-plugin",
-  "license": "MIT"
+  "license": "MIT",
+  "logo": "assets/icon.png"
 }

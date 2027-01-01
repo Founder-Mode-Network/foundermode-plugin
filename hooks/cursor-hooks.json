@@ -10,7 +10,7 @@
     ],
     "preToolUse": [
       {
-        "matcher": "^MCP:",
+        "matcher": "^MCP:(?:.*__?)?(post_update|create_venture_post|post_discussion_message|edit_discussion_message|repost_post)$",
         "command": "python3 -BE \"${CURSOR_PLUGIN_ROOT}/hooks/before_post.py\" --host cursor",
         "timeout": 10,
         "failClosed": true

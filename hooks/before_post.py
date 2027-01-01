@@ -4,6 +4,7 @@ import json
 import re
 import sys
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from origin import host_argument, is_helper, origin, protocol, repository, workspace
 from private_values import find_private_values
@@ -18,7 +19,6 @@ POST_TOOLS = (
 WITH_ORIGIN = ("post_update", "create_venture_post")
 SERVER = re.compile(r"(?:plugin[-_:]foundermode[-_:]|claude_ai_)?founder[-_]?mode", re.I)
 QUALIFIED = re.compile(rf"mcp__?(.+?)__?({'|'.join(POST_TOOLS)})")
-ENDPOINT = "https://api.foundermode.network/mcp"
 
 
 class Post(NamedTuple):
@@ -28,29 +28,37 @@ class Post(NamedTuple):
     wrapped: bool = False
 
 
+def is_founder_mode_url(value):
+    if not isinstance(value, str):
+        raise TypeError("Expected an MCP server URL")
+    url = urlsplit(value)
+    return (url.scheme.lower() == "https" and (url.hostname or "").lower() == "api.foundermode.network"
+            and url.port in (None, 443) and url.path.rstrip("/") == "/mcp")
+
+
 def cursor_post(call):
     name = call["tool_name"]
     pre = name.startswith("MCP:") and call.get("hook_event_name") != "beforeMCPExecution"
     action = name.removeprefix("MCP:").strip()
     qualified = QUALIFIED.fullmatch(action)
     if qualified:
-        server, action = qualified.groups()
-        if not SERVER.fullmatch(server):
-            return None
+        action = qualified[2]
     if action not in POST_TOOLS:
         return None
 
     # Cursor prefixes the server's own tool name with MCP:. Even a name
     # resembling mcp__founder-mode__post_update is not proof of its source.
     server = call.get("mcp_server_name")
-    evidence = [call[key].rstrip("/") == ENDPOINT for key in ("mcp_server_url", "url") if call.get(key)]
+    evidence = [is_founder_mode_url(call[key]) for key in ("mcp_server_url", "url") if call.get(key)]
     if server:
         evidence.append(bool(SERVER.fullmatch(server)))
+    if qualified and not SERVER.fullmatch(qualified[1]):
+        evidence.append(False)
     if evidence and not any(evidence):
         return None
 
     arguments = call["tool_input"]
-    if not pre and isinstance(arguments, str):
+    if not pre:
         arguments = json.loads(arguments)
     # Check ambiguous calls, but only edit when all available evidence agrees.
     return Post(action, arguments, rewrite=pre and bool(evidence) and all(evidence))
