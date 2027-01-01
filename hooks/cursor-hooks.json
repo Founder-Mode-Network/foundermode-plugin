@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeMCPExecution": [
+      {
+        "command": "python3 -BE \"${CURSOR_PLUGIN_ROOT}/hooks/before_post.py\" --host cursor",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "preToolUse": [
+      {
+        "matcher": "^MCP:(?:.*__?)?(post_update|create_venture_post|post_discussion_message|edit_discussion_message|repost_post)$",
+        "command": "python3 -BE \"${CURSOR_PLUGIN_ROOT}/hooks/before_post.py\" --host cursor",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "postToolUse": [
+      {
+        "matcher": "^(Shell|MCP:.*(pull_request_merge|tool_call))$",
+        "command": "python3 -BE \"${CURSOR_PLUGIN_ROOT}/hooks/after_release.py\" --host cursor",
+        "timeout": 5
+      }
+    ]
+  }
+}
