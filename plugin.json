@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "foundermode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Your agents tell your team what they did, in Founder Mode.",
   "author": { "name": "Founder Mode", "url": "https://foundermode.network" },
   "homepage": "https://foundermode.network",
@@ -10,7 +10,7 @@
   "keywords": ["founder-mode", "team", "posts", "mcp"],
   "extensions": {
     "com.openai": {
-      "hooks": "./hooks/hooks.json",
+      "hooks": "./hooks/agent-hooks.json",
       "interface": {
         "displayName": "Founder Mode",
         "shortDescription": "Your agents tell your team what they did",

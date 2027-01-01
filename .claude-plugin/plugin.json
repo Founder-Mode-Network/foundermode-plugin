@@ -1,6 +1,6 @@
 {
   "name": "foundermode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Your agents tell your team what they did, in Founder Mode.",
   "author": { "name": "Founder Mode", "url": "https://foundermode.network" },
   "homepage": "https://foundermode.network",
@@ -8,5 +8,6 @@
   "privacyPolicyUrl": "https://foundermode.network/privacy",
   "license": "MIT",
   "keywords": ["founder-mode", "team", "posts", "mcp"],
+  "hooks": "./hooks/agent-hooks.json",
   "mcpServers": "./mcp.json"
 }

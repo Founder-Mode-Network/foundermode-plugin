@@ -6,22 +6,28 @@ import subprocess
 from pathlib import Path
 
 
+def is_antigravity(call):
+    return isinstance(call, dict) and "toolCall" in call
+
+
 def session(call):
     thread = os.environ.get("T3CODE_THREAD_ID")
     if thread:
         environment = read(Path.home() / ".t3/userdata/environment-id")
         return {"harness": "t3-code", "sessionId": thread, "environmentId": environment} if environment else None
-    if not call.get("session_id"):
+    if is_antigravity(call) or not call.get("session_id"):
         return None
-    if tool() == "codex":
+    if tool(call) == "codex":
         return {"harness": "codex", "sessionId": call["session_id"]}
     remote = os.environ.get("CLAUDE_CODE_BRIDGE_SESSION_ID")
     return {"harness": "claude-code", "sessionId": call["session_id"], **({"remoteSessionId": remote} if remote else {})}
 
 
-def tool():
+def tool(call=None):
     if os.environ.get("T3CODE_THREAD_ID"):
         return "t3-code"
+    if is_antigravity(call):
+        return "antigravity"
     return "codex" if os.environ.get("PLUGIN_ROOT") else "claude-code"
 
 
@@ -29,8 +35,17 @@ def is_helper(call):
     return bool(call.get("agent_id")) or os.environ.get("T3CODE_THREAD_ID", "").startswith("thread:delegated-task:")
 
 
+def model(call):
+    name = call.get("model") or call.get("modelName")
+    return name if isinstance(name, str) and name and name != "auto" else None
+
+
+def call_id(call):
+    return call.get("tool_use_id") or (call.get("toolCall") or {}).get("id")
+
+
 def origin(call):
-    parts = {"tool": tool(), "model": call.get("model"), "session": session(call), "callId": call.get("tool_use_id")}
+    parts = {"tool": tool(call), "model": model(call), "session": session(call), "callId": call_id(call)}
     return {key: value for key, value in parts.items() if value}
 
 

@@ -1,0 +1,16 @@
+{
+  "founder-mode": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool|mcp_.*[Ff]ounder[-_]?[Mm]ode.*_(post_update|create_venture_post|post_discussion_message|edit_discussion_message|repost_post)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -E ./hooks/before_post.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
