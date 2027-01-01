@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "root=\"${CLAUDE_PLUGIN_ROOT}\"; [ -n \"$root\" ] || root=\"${PLUGIN_ROOT}\"; exec python3 -E \"$root/hooks/before_post.py\"",
+            "command": "root=\"${PLUGIN_ROOT}\"; host=codex; if [ -z \"$root\" ]; then root=\"${CLAUDE_PLUGIN_ROOT}\"; host=claude; fi; exec python3 -BE \"$root/hooks/before_post.py\" --host \"$host\"",
             "timeout": 10,
             "onFailure": "block",
             "statusMessage": "Checking the post for private values"
@@ -16,11 +16,11 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|exec_command|shell_command|shell|mcp__.*__pull_request_merge|mcp__t3-code__tool_call",
+        "matcher": "Bash|exec_command|shell_command|shell|mcp__.*__pull_request_merge|mcp__t3[-_]code__tool_call",
         "hooks": [
           {
             "type": "command",
-            "command": "root=\"${CLAUDE_PLUGIN_ROOT}\"; [ -n \"$root\" ] || root=\"${PLUGIN_ROOT}\"; exec python3 -E \"$root/hooks/after_release.py\"",
+            "command": "root=\"${PLUGIN_ROOT}\"; host=codex; if [ -z \"$root\" ]; then root=\"${CLAUDE_PLUGIN_ROOT}\"; host=claude; fi; exec python3 -BE \"$root/hooks/after_release.py\" --host \"$host\"",
             "timeout": 5
           }
         ]

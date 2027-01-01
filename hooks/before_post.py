@@ -1,16 +1,11 @@
-"""Runs before an agent posts to Founder Mode, on the person's own computer.
-
-1. Refuses a post by a helper agent. Only the agent the person talks to posts.
-2. Refuses a post that holds a private value, before it leaves the computer.
-3. Fills in where the post comes from, so the agent never has to type it.
-"""
+"""Normalize each host's MCP call, check it locally, then answer in its wire format."""
 
 import json
-import os
 import re
 import sys
+from typing import NamedTuple
 
-from origin import checkouts, is_antigravity, is_helper, origin, repository
+from origin import host_argument, is_helper, origin, protocol, repository, workspace
 from private_values import find_private_values
 
 POST_TOOLS = (
@@ -21,85 +16,123 @@ POST_TOOLS = (
     "repost_post",
 )
 WITH_ORIGIN = ("post_update", "create_venture_post")
-FOUNDER_MODE_SERVER = re.compile(r"founder[-_]?mode", re.IGNORECASE)
-ACTION_SUFFIX = re.compile(rf"_+({'|'.join(POST_TOOLS)})$")
+SERVER = re.compile(r"(?:plugin[-_:]foundermode[-_:]|claude_ai_)?founder[-_]?mode", re.I)
+QUALIFIED = re.compile(rf"mcp__?(.+?)__?({'|'.join(POST_TOOLS)})")
+ENDPOINT = "https://api.foundermode.network/mcp"
 
 
-def extract(call):
-    if is_antigravity(call):
-        tool_call = call["toolCall"]
-        if not isinstance(tool_call, dict):
-            raise TypeError("toolCall must be an object")
-        name = str(tool_call.get("name") or "")
-        args = tool_call.get("args")
-        if name == "call_mcp_tool":
-            if not isinstance(args, dict):
-                raise TypeError("call_mcp_tool args must be an object")
-            server = str(args.get("ServerName") or "")
-            action = str(args.get("ToolName") or "")
-            if not FOUNDER_MODE_SERVER.search(server) or action not in POST_TOOLS:
-                return None
-            post = args.get("Arguments")
-            if not isinstance(post, dict):
-                raise TypeError("Arguments must be an object")
-            return True, True, action, post
-        match = ACTION_SUFFIX.search(name)
-        if not match or not FOUNDER_MODE_SERVER.search(name):
+class Post(NamedTuple):
+    action: str
+    arguments: dict
+    rewrite: bool = True
+    wrapped: bool = False
+
+
+def cursor_post(call):
+    name = call["tool_name"]
+    pre = name.startswith("MCP:") and call.get("hook_event_name") != "beforeMCPExecution"
+    action = name.removeprefix("MCP:").strip()
+    qualified = QUALIFIED.fullmatch(action)
+    if qualified:
+        server, action = qualified.groups()
+        if not SERVER.fullmatch(server):
             return None
-        if not isinstance(args, dict):
-            raise TypeError("args must be an object")
-        return True, False, match.group(1), args
+    if action not in POST_TOOLS:
+        return None
 
-    name = str(call["tool_name"])
-    post = call["tool_input"]
-    if not isinstance(post, dict):
-        raise TypeError("tool_input must be an object")
-    match = ACTION_SUFFIX.search(name)
-    action = match.group(1) if match else name.rsplit("__", 1)[-1]
-    return False, False, action, post
+    # Cursor prefixes the server's own tool name with MCP:. Even a name
+    # resembling mcp__founder-mode__post_update is not proof of its source.
+    server = call.get("mcp_server_name")
+    evidence = [call[key].rstrip("/") == ENDPOINT for key in ("mcp_server_url", "url") if call.get(key)]
+    if server:
+        evidence.append(bool(SERVER.fullmatch(server)))
+    if evidence and not any(evidence):
+        return None
 
-
-def decide(call):
-    extracted = extract(call)
-    if extracted is None:
-        return {} if is_antigravity(call) else None
-    antigravity, wrapped, action, post = extracted
-
-    if is_helper(call):
-        return deny("Only the agent the person talks to posts in Founder Mode. Give it your result, and it decides.", antigravity)
-
-    is_team_post = action == "post_update"
-    folders = checkouts(call.get("cwd") or os.getcwd())
-    found = find_private_values(post, folders, is_team_post)
-    if found:
-        return deny(f"Not posted, nothing left this computer. Remove from the text: {', '.join(found)}. Then post again.", antigravity)
-
-    if action not in WITH_ORIGIN:
-        return {} if antigravity else None
-
-    filled = {**post, "origin": origin(call)}
-    if is_team_post and not post.get("repo") and not post.get("startup"):
-        repo = repository(folders[0])
-        filled = {**filled, "repo": repo} if repo else filled
-
-    if antigravity:
-        return {"decision": "allow", "overwrite": {"Arguments": filled} if wrapped else filled}
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": filled}}
+    arguments = call["tool_input"]
+    if not pre and isinstance(arguments, str):
+        arguments = json.loads(arguments)
+    # Check ambiguous calls, but only edit when all available evidence agrees.
+    return Post(action, arguments, rewrite=pre and bool(evidence) and all(evidence))
 
 
-def deny(reason, antigravity=False):
-    if antigravity:
+def extract(call, host):
+    if host == "cursor":
+        return cursor_post(call)
+    if host == "antigravity":
+        name = call["toolCall"]["name"]
+        args = call["toolCall"]["args"]
+        if name == "call_mcp_tool":
+            if not SERVER.fullmatch(args["ServerName"]) or args["ToolName"] not in POST_TOOLS:
+                return None
+            return Post(args["ToolName"], args["Arguments"], wrapped=True)
+    else:
+        name = call["tool_name"]
+        args = call["tool_input"]
+
+    match = QUALIFIED.fullmatch(name)
+    if match and SERVER.fullmatch(match[1]):
+        return Post(match[2], args)
+
+
+def deny(host, reason):
+    if host == "antigravity":
         return {"decision": "deny", "reason": reason}
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}
+    if host == "cursor":
+        return {"permission": "deny", "user_message": reason, "agent_message": reason}
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+    }}
+
+
+def allow(host, post=None, filled=None):
+    if host == "cursor":
+        return {"permission": "allow", **({"updated_input": filled} if filled else {})}
+    if not filled:
+        return {} if host == "antigravity" else None
+    if host == "antigravity":
+        return {"decision": "allow", "overwrite": {"Arguments": filled} if post.wrapped else filled}
+    output = {"hookEventName": "PreToolUse", "updatedInput": filled}
+    # Codex requires allow for edits. In Claude it would bypass the user's permission prompt.
+    if host == "codex":
+        output["permissionDecision"] = "allow"
+    return {"hookSpecificOutput": output}
+
+
+def decide(call, host):
+    post = extract(call, host)
+    if post is None:
+        return allow(host)
+    if not isinstance(post.arguments, dict):
+        raise TypeError("Expected post arguments")
+    if is_helper(call):
+        return deny(host, "Only the agent the person talks to posts in Founder Mode. Give it your result, and it decides.")
+
+    team = post.action == "post_update"
+    folders = workspace(call, host)
+    found = find_private_values(post.arguments, folders, team)
+    if found:
+        return deny(host, f"Not posted, nothing left this computer. Remove from the text: {', '.join(found)}. Then post again.")
+
+    if not post.rewrite or post.action not in WITH_ORIGIN:
+        return allow(host)
+    filled = {**post.arguments, "origin": origin(call, host)}
+    if team and folders and not filled.get("repo") and not filled.get("startup"):
+        repo = repository(folders[0])
+        if repo:
+            filled["repo"] = repo
+    return allow(host, post, filled)
 
 
 if __name__ == "__main__":
-    antigravity = False
+    host = host_argument()
     try:
         payload = json.load(sys.stdin)
-        antigravity = is_antigravity(payload)
-        output = decide(payload)
-    except Exception as error:  # Codex and Antigravity let a post through if a hook crashes, so a crash has to be a refusal.
-        output = deny(f"Not posted: the check for private values failed ({type(error).__name__}). Tell the person.", antigravity)
+        host = host or protocol(payload)
+        output = decide(payload, host)
+    except Exception as error:
+        # Never echo the failed input, which may contain the private value.
+        reason = f"Not posted: the check for private values failed ({type(error).__name__}). Tell the person."
+        output = deny(host or protocol({}), reason)
     if output is not None:
         print(json.dumps(output))

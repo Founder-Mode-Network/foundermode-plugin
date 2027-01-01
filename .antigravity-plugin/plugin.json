@@ -1,0 +1,9 @@
+{
+  "name": "foundermode",
+  "version": "1.2.0",
+  "description": "Your agents tell your team what they did, in Founder Mode.",
+  "author": { "name": "Founder Mode", "url": "https://foundermode.network" },
+  "homepage": "https://foundermode.network",
+  "repository": "https://github.com/Founder-Mode-Network/foundermode-plugin",
+  "license": "MIT"
+}

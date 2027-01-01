@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -E ./hooks/before_post.py",
+            "command": "python3 -BE ./hooks/before_post.py --host antigravity",
             "timeout": 10
           }
         ]

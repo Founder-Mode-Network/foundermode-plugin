@@ -1,13 +1,14 @@
-"""Runs after a merge or a release, and reminds the agent that its team follows along."""
+"""Remind the main agent after successful merges and releases."""
 
 import json
 import re
 import sys
 
-from origin import is_helper
+from origin import host_argument, is_helper, protocol
 
-RELEASE = re.compile(r"\bgh\s+(?:pr\s+merge|release\s+create)\b")
-AUTO_FLAG = re.compile(r"(?:^|\s)--auto(?:\s|$)")
+RELEASE = re.compile(r"^\s*(?:cd\s+[^;&|\n]+&&\s*)?gh\s+(?:pr\s+merge|release\s+create)\b")
+SKIP = re.compile(r"(?:^|\s)--(?:auto|disable-auto|help|draft)(?:\s|=|$)")
+MERGE = re.compile(r"(?:mcp__?t3[-_]code__?)?(pull_request_merge|tool_call)")
 REMINDER = (
     "Founder Mode: once this is confirmed to work, tell the team with `post_update`. "
     "Use `release` if people can use it now, otherwise add a line to today's `progress`. "
@@ -15,39 +16,78 @@ REMINDER = (
 )
 
 
-def failed(call):
-    if call.get("error") or call.get("is_error"):
-        return True
-    response = call.get("tool_response")
-    if isinstance(response, dict):
-        if response.get("isError") or response.get("is_error") or response.get("error"):
-            return True
-        exit_code = response.get("exit_code") if "exit_code" in response else response.get("exitCode")
-        if isinstance(exit_code, int) and exit_code != 0:
-            return True
-    return False
+def results(value):
+    """Cursor serializes shell results and MCP content blocks as JSON strings."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return
+    if isinstance(value, dict):
+        yield value
+        for key in ("structuredContent", "content", "text", "result"):
+            if key in value:
+                yield from results(value[key])
+    elif isinstance(value, list):
+        for item in value:
+            yield from results(item)
 
 
-def should_remind(call):
+def failed(result):
+    return (any(result.get(key) for key in ("error", "isError", "is_error", "rejected", "permissionDenied",
+                                             "interrupted", "queued", "autoMergeEnabled"))
+            or result.get("success") is False
+            or any(result.get(key, 0) not in (0, "0") for key in ("exitCode", "exit_code"))
+            or result.get("status") in ("error", "failed", "queued", "pending"))
+
+
+def should_remind(call, host):
     if not isinstance(call, dict) or is_helper(call) or failed(call):
         return False
-    tool_input = call.get("tool_input")
-    if not isinstance(tool_input, dict):
+    args = call.get("tool_input")
+    if not isinstance(args, dict):
+        return False
+    cursor = host == "cursor"
+    response = call.get("tool_output" if cursor else "tool_response")
+    records = list(results(response))
+    if any(failed(record) for record in records):
         return False
 
-    tool_name = str(call.get("tool_name") or "")
-    if tool_name.endswith("__pull_request_merge") or tool_name.endswith("_pull_request_merge"):
-        return not bool(tool_input.get("auto"))
-    if tool_name.endswith("__tool_call") or tool_name.endswith("_tool_call"):
-        if tool_input.get("name") != "pull_request_merge":
+    name = str(call.get("tool_name") or "").removeprefix("MCP:").strip()
+    merge = MERGE.fullmatch(name)
+    if merge:
+        if merge[1] == "tool_call":
+            if args.get("name") != "pull_request_merge":
+                return False
+            args = args.get("arguments", {})
+        if not isinstance(args, dict) or args.get("auto"):
             return False
-        arguments = tool_input.get("arguments")
-        return not (isinstance(arguments, dict) and arguments.get("auto"))
+        for record in records:
+            if record.get("merged") is False or ("state" in record and str(record["state"]).lower() != "merged"):
+                return False
+        return not cursor or any(record.get("merged") is True or str(record.get("state")).lower() == "merged"
+                                 for record in records)
 
-    command = str(tool_input.get("command") or tool_input.get("cmd") or "")
-    return bool(RELEASE.search(command)) and not bool(AUTO_FLAG.search(command))
+    if name not in ("", "Bash", "Shell", "exec_command", "shell_command", "shell"):
+        return False
+    command = str(args.get("command") or args.get("cmd") or "")
+    if not RELEASE.match(command) or SKIP.search(command):
+        return False
+    if isinstance(response, str) and re.search(r"(?:exited with code|exit code:)\s*[1-9]", response, re.I):
+        return False
+    return not cursor or any("exitCode" in item or "exit_code" in item or item.get("success") is True
+                             for item in records)
 
 
 if __name__ == "__main__":
-    if should_remind(json.load(sys.stdin)):
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": REMINDER}}))
+    host = host_argument()
+    try:
+        payload = json.load(sys.stdin)
+        host = host or protocol(payload)
+        if host != "antigravity" and should_remind(payload, host):
+            if host == "cursor":
+                print(json.dumps({"additional_context": REMINDER}))
+            else:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": REMINDER}}))
+    except (ValueError, TypeError, RecursionError):
+        pass  # An unreadable result cannot confirm a release.
