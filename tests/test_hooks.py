@@ -684,6 +684,7 @@ class Manifests(unittest.TestCase):
         agy_mcp_servers = self.read("mcp_config.json")["mcpServers"]
         self.assertEqual(set(mcp_servers), {"founder-mode"})
         self.assertEqual(set(agy_mcp_servers), {"founder-mode"})
+        self.assertEqual(set(self.read("hooks.json")), {"founder-mode"})
         mcp = mcp_servers["founder-mode"]
         agy_mcp = agy_mcp_servers["founder-mode"]
         self.assertEqual(mcp["type"], "streamable-http")
