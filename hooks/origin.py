@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 HOSTS = {"claude": "claude-code", "codex": "codex", "antigravity": "antigravity", "cursor": "cursor"}
-UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", re.I)
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", re.IGNORECASE)
 T3_ID = re.compile(r"(?!\.\.?$)(?:[A-Za-z0-9_.:~-]|%3[Aa])+")
 
 

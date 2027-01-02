@@ -674,12 +674,18 @@ class Manifests(unittest.TestCase):
         for path in ("hooks.json", "mcp_config.json", "skills/founder-mode/SKILL.md"):
             self.assertTrue((ROOT / path).is_file())
         self.assertTrue(set(agent_manifest).issubset(AGENT_PLUGIN_KEYS))
+        marketplace = self.read(".claude-plugin/marketplace.json")
+        self.assertEqual([plugin["name"] for plugin in marketplace["plugins"]], ["foundermode"])
         self.assertTrue((ROOT / claude_manifest["hooks"]).is_file())
         self.assertTrue((ROOT / agent_manifest["extensions"]["com.openai"]["hooks"]).is_file())
 
     def test_mcp_configs_match_for_claude_codex_and_antigravity(self):
-        mcp = self.read("mcp.json")["mcpServers"]["founder-mode"]
-        agy_mcp = self.read("mcp_config.json")["mcpServers"]["founder-mode"]
+        mcp_servers = self.read("mcp.json")["mcpServers"]
+        agy_mcp_servers = self.read("mcp_config.json")["mcpServers"]
+        self.assertEqual(set(mcp_servers), {"founder-mode"})
+        self.assertEqual(set(agy_mcp_servers), {"founder-mode"})
+        mcp = mcp_servers["founder-mode"]
+        agy_mcp = agy_mcp_servers["founder-mode"]
         self.assertEqual(mcp["type"], "streamable-http")
         self.assertEqual(mcp["url"], agy_mcp["url"])
         self.assertEqual(mcp["url"], "https://api.foundermode.network/mcp")
