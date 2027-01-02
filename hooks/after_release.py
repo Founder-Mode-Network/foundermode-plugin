@@ -77,7 +77,7 @@ def should_remind(call, host):
     command = str(args.get("command") or args.get("cmd") or "")
     if not RELEASE.match(command) or SKIP.search(command):
         return False
-    if isinstance(response, str) and re.search(r"(?:exited with code|exit code:)\s*-?[1-9]", response, re.I):
+    if isinstance(response, str) and re.search(r"(?:exited with code|exit code:)\s*-?[1-9]", response, re.IGNORECASE):
         return False
     return not cursor or any("exitCode" in item or "exit_code" in item or item.get("success") is True
                              for item in records)

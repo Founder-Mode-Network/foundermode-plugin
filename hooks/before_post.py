@@ -17,7 +17,7 @@ POST_TOOLS = (
     "repost_post",
 )
 WITH_ORIGIN = ("post_update", "create_venture_post")
-SERVER = re.compile(r"(?:plugin[-_:]foundermode[-_:]|claude_ai_)?founder[-_]?mode", re.I)
+SERVER = re.compile(r"(?:plugin[-_:]foundermode[-_:]|claude_ai_)?founder[-_]?mode", re.IGNORECASE)
 QUALIFIED = re.compile(rf"mcp__?(.+?)__?({'|'.join(POST_TOOLS)})")
 
 
@@ -138,7 +138,7 @@ if __name__ == "__main__":
         payload = json.load(sys.stdin)
         host = host or protocol(payload)
         output = decide(payload, host)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         # Never echo the failed input, which may contain the private value.
         reason = f"Not posted: the check for private values failed ({type(error).__name__}). Tell the person."
         output = deny(host or protocol({}), reason)

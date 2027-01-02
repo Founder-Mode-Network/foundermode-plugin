@@ -74,6 +74,7 @@ Only `post_update` and `create_venture_post` receive origin metadata. Only team 
 
 ```bash
 python3 -m unittest discover -s tests -v
+ruff check .
 claude plugin validate .
 agy plugin validate --json .
 ```
